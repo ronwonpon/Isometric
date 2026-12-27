@@ -8,56 +8,64 @@ on:
     branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+      - name: Checkout source
         uses: actions/checkout@v4
 
-      - name: Set up Java
+      - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: platform-tools
 
-      - name: Accept Android SDK licenses
+      - name: Install Android SDK packages
         run: |
-          yes | sdkmanager --licenses || true
-
-      - name: Install Android build tools
-        run: |
-          sdkmanager \
-            "platform-tools" \
+          sdkmanager --install \
             "platforms;android-35" \
-            "build-tools;35.0.0"
+            "build-tools;35.0.0" \
+            "ndk;28.2.13676358" \
+            "cmake;3.22.1"
 
-      - name: Install dependencies
+      - name: Install system dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake ninja-build
+          sudo apt-get install -y ninja-build
 
       - name: Download SDL3
         run: |
-          git clone --depth 1 --branch release-3.2.28 \
+          git clone --depth 1 \
+            --branch release-3.2.28 \
             https://github.com/libsdl-org/SDL.git SDL
 
-      - name: Build Android project
+      - name: Generate Android project
         run: |
           python3 SDL/build-scripts/create-android-project.py \
-            --source .
-          cd android-project
-          chmod +x gradlew
-          ./gradlew assembleDebug
+            --output "$GITHUB_WORKSPACE/android-project" \
+            com.isometric.notes \
+            "$GITHUB_WORKSPACE/main.c"
 
-      - name: Upload ISOMETRIC APK
+      - name: Build ISOMETRIC APK
+        working-directory: android-project/com.isometric.notes
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDebug
+
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: isometric-android-apk
-          path: android-project/app/build/outputs/apk/debug/*.apk
+          name: ISOMETRIC-Android-APK
+          path: android-project/com.isometric.notes/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
